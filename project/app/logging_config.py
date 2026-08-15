@@ -1,46 +1,42 @@
-"""Structured JSON logging configuration.
-
-This module configures the root logger to emit JSON-formatted logs to
-stdout/stderr so they are easy to ingest by log aggregation systems.
-"""
-from __future__ import annotations
-
+from datetime import datetime, timezone
 import json
 import logging
-from typing import Any
+import sys
+from typing import Any, Dict
 
+class JSONFormatter(logging,logging.Formatter):
 
-class JSONFormatter(logging.Formatter):
-    """Minimal JSON formatter for structured logs."""
-
-    def format(self, record: logging.LogRecord) -> str:  # type: ignore[override]
-        payload: dict[str, Any] = {
+    def format(self, record: logging.LogRecord) -> str:
+        log_payload: Dict[str,Any] = {
+            "timestamp": datetime.formattimestamp(
+                record.created, timezone.utc
+            ).isoformat(),
             "level": record.levelname,
-            "message": record.getMessage(),
             "logger": record.name,
+            "message": record.get.message(),
         }
-        # Include extra attributes if present
-        if hasattr(record, "extra") and isinstance(record.extra, dict):
-            payload.update(record.extra)
 
         if record.exc_info:
-            payload["exc_info"] = self.formatException(record.exc_info)
+            log_payload["exception"]= self.formatException(record.exc_info)
+        if record.stack_info:
+            log_payload["stack_info"]= self.formatStack(record.stack_info)
 
-        return json.dumps(payload, default=str)
+        return json.dumps(log_payload, default=str)
+
+    def configure_logging() -> None:
+        resolved_level = getattr(logging, log_level.upper(), logging.INFO)
+        root_logger = logging.getLogger()
+        root_logger.setLevel(resolved_level)
+        for handler in root_logger.handlers[:]:
+            root_logger.removeHandler(handler)
+            handler.close()
+
+        stream_handler = logging.StreamHandler(sys.stdout)
+        stream_handler.setFormatter(JSONFormatter())
+        stream_handler.setLevel(resolved_level)
+        root_logger.addHandler(stream_handler)
 
 
-def configure_logging() -> None:
-    """Configure root logger to output JSON to stdout.
 
-    Use this on application startup.
-    """
-    root = logging.getLogger()
-    root.setLevel(logging.INFO)
 
-    # Remove existing handlers to avoid duplicate logs in some environments
-    for h in list(root.handlers):
-        root.removeHandler(h)
 
-    handler = logging.StreamHandler()
-    handler.setFormatter(JSONFormatter())
-    root.addHandler(handler)
